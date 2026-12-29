@@ -20,8 +20,8 @@ try {
 
   for (const account of accounts) {
     const password = process.env[account.env];
-    if (!password || password.length < 12 || password.startsWith('CHANGE_')) {
-      throw new Error(`${account.env} must be set to a unique password of at least 12 characters in server/.env`);
+    if (!password || password.length < 8 || (password.startsWith('CHANGE_') || password.startsWith('SET_'))) {
+      throw new Error(`${account.env} must be set to a unique password of at least 8 characters in server/.env`);
     }
   }
 
