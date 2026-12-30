@@ -12,3 +12,25 @@
 .password-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:#edf5ef;color:#246b4e;border-radius:7px;padding:7px 11px;font-size:11px;font-weight:800}
 .password-toggle:hover{background:#dceee2}
 @media(max-width:760px){.login-screen{grid-template-columns:1fr}.login-art{display:none}.login-card{width:min(440px,92%);padding:34px 28px;min-height:460px}}
+
+/* Type and sidebar polish */
+:root{font-family:'Plus Jakarta Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font-family:inherit}
+input,select,textarea,td{font-size:14px}
+th{font-size:11.5px}
+.muted{font-size:13.5px}
+.nav-item{font-size:14.5px;transition:background-color .2s ease,color .2s ease,transform .2s ease}
+.nav-item:focus-visible{outline:2px solid #a7d9b6;outline-offset:2px}
+@media(min-width:761px){
+  .sidebar{position:sticky;top:0;height:100vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;background:linear-gradient(180deg,#174637,#10322a)}
+  .nav-item:hover{transform:translateX(3px)}
+}
+@media(prefers-reduced-motion:reduce){.nav-item{transition:none}.nav-item:hover{transform:none}}
+
+.db-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.db-bar input{flex:1;min-width:180px}
+.db-bar span{margin-right:auto}
+.db-scroll{overflow-x:auto}
+.db-scroll td{max-width:280px;overflow-wrap:anywhere;padding:10px;text-align:left}
+.db-scroll th{text-align:left;padding:10px;white-space:nowrap}
+.db-photo{width:84px;height:84px;object-fit:cover;border-radius:10px;display:block}

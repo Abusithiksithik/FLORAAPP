@@ -9,6 +9,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import pg from 'pg';
 
+import { dbView } from './dbview.js';
 const { Pool } = pg;
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 10, idleTimeoutMillis: 30000 });
 const app = express();
@@ -19,6 +20,11 @@ const uploadDir = path.resolve(process.env.UPLOAD_DIR || './uploads');
 fs.mkdirSync(uploadDir, { recursive: true });
 app.use(cors({ origin: (process.env.WEB_ORIGIN || 'http://localhost:7123').split(','), credentials: false }));
 app.use(express.json({ limit: '2mb' }));
+app.disable('x-powered-by');
+app.use((_req,res,next)=>{res.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'});next();});
+// Login rate limit: 30 attempts per address in 15 minutes
+const attempts=new Map<string,{n:number;until:number}>();
+app.use('/api/login',(req,res,next)=>{const key=(req.ip||'')+'|'+String(req.body?.username||'').trim().toLowerCase();const now=Date.now();let a=attempts.get(key);if(!a||a.until<now){a={n:0,until:now+900000};attempts.set(key,a);}if(++a.n>30)return res.status(429).json({error:'Too many attempts. Try again in 15 minutes.'});next();});
 
 type Role = 'collector'|'botanist'|'chief'|'system_admin';
 type SessionUser = { id: string; username: string; name: string; role: Role; secondaryRole?: Role|null };
@@ -62,6 +68,8 @@ app.post('/api/login', asyncRoute(async (req,res) => {
 }));
 app.use('/uploads',(req,res,next)=>{try{const raw=(req.query.t as string)||((req.headers.authorization||'').startsWith('Bearer ')?(req.headers.authorization||'').slice(7):'');jwt.verify(raw,secret);next();}catch{res.status(401).end();}},express.static(uploadDir,{fallthrough:false,index:false}));
 app.use('/api',auth);
+app.use('/api',asyncRoute(async(req,res,next)=>{const u=(await pool.query('SELECT role,secondary_role,is_active FROM floral.app_user WHERE user_id=$1',[req.user!.id])).rows[0];if(!u?.is_active)return res.status(401).json({error:'Account is disabled. Please sign in again.'});req.user!.role=u.role;req.user!.secondaryRole=u.secondary_role;next();}));
+app.use('/api/db',roles('system_admin'),dbView(pool));
 app.get('/api/me',(req,res)=>res.json((req as AuthedRequest).user));
 app.get('/api/dashboard',asyncRoute(async(req,res)=>{
  const f=req.query; const where=['p.is_deleted=false','p.merged_into IS NULL']; const vals:unknown[]=[];
@@ -79,7 +87,7 @@ app.get('/api/filters',asyncRoute(async(_req,res)=>{const [d,s,h]=await Promise.
 app.get('/api/plants',asyncRoute(async(req,res)=>{
  const {q='',status='',district='',nameLevel='',from='',to='',limit='100',offset='0'}=req.query as Record<string,string>;
  const vals:unknown[]=[];const w=['p.is_deleted=false','p.merged_into IS NULL'];const add=(sql:string,v:unknown)=>{if(v){vals.push(v);w.push(sql.replace('?',`$${vals.length}`));}};
- add(`p.status=?`,status);add(`p.district=?`,district);add(`p.name_level=?`,nameLevel);add(`p.collected_on>=?`,from);add(`p.collected_on<=?`,to);
+ add(`p.status=?`,status);add(`p.district ILIKE ?`,district);add(`p.name_level=?`,nameLevel);add(`p.collected_on>=?`,from);add(`p.collected_on<=?`,to);
  if(q){vals.push(`%${q}%`);w.push(`(p.record_no ILIKE $${vals.length} OR t.scientific_name ILIKE $${vals.length} OR p.location_text ILIKE $${vals.length} OR p.district ILIKE $${vals.length})`)}
  const lim=Math.min(500,Math.max(1,Number(limit)||100)); const off=Math.max(0,Number(offset)||0);
  const r=await pool.query(`SELECT p.plant_uuid,p.record_no,p.status,p.name_level,p.district,p.state,p.location_text,p.habitat_type,p.habit,p.collected_on,p.created_at,p.self_confirmed,t.scientific_name,t.family,t.genus,t.species,u.display_name collected_by_name,(SELECT count(*)::int FROM floral.photo ph WHERE ph.plant_uuid=p.plant_uuid AND NOT ph.is_deleted) photo_count FROM floral.plant p LEFT JOIN floral.taxon t ON t.taxon_id=p.taxon_id LEFT JOIN floral.app_user u ON u.user_id=p.collected_by WHERE ${w.join(' AND ')} ORDER BY p.created_at DESC LIMIT ${lim} OFFSET ${off}`,vals);
